@@ -4,6 +4,11 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 
+/**
+ * Coordinates download submission, loading state, and the temporary success alert.
+ *
+ * @param form - The React Hook Form instance used to submit and reset the form.
+ */
 const useDownloaderForm = (form: UseFormReturn<Schema>) => {
   const [showSuccess, setShowSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);

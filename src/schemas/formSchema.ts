@@ -1,5 +1,9 @@
 import z from "zod";
 
+/**
+ * Validates download form input and derives the submitted TypeScript payload.
+ * Number pages are converted to a positive integer before submission.
+ */
 export const formSchema = z.object({
   url: z.url(),
   number_of_pages: z
