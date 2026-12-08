@@ -1,129 +1,88 @@
-# Agent Context
+# Project Context
 
-## Project summary
+This file is a quick orientation for future work in this repository. Treat it as a
+map, not a substitute for checking the current implementation in the files relevant
+to a change.
 
-This repository contains the React frontend for a video downloader service. It provides one route, `/`, with a form that submits download jobs to a separate backend through `POST /download`.
+## What this project is
 
-The backend is not part of this repository. The UI does not perform downloads itself; it submits JSON to the backend and reports submission success or browser/network errors.
+A single-page React frontend for submitting video download jobs. The frontend is
+packaged as a static Vite build and can be served by Nginx in Docker. The downloader
+backend is not implemented in this repository.
 
-## Tech stack
+## Stack and conventions
 
-- React 19
-- TypeScript 5.9 with strict application settings
-- Vite 7
-- React Router 7
-- React Hook Form 7
-- Zod 4
-- Axios
-- Tailwind CSS 4
-- Radix UI primitives and shadcn-style components
-- Lucide React
-- nginx Alpine for production
-- Docker Compose
-- Jenkins
+- React 19, TypeScript (strict mode), Vite, and React Router.
+- Tailwind CSS v4 with shadcn-style UI primitives; `src/index.css` defines the
+  theme variables.
+- Forms use React Hook Form and Zod. Use the `@/*` alias for imports from `src/*`.
+- `src/lib/utils.ts` exports `cn()` for combining and merging Tailwind classes.
+- Follow the existing TypeScript formatting and component patterns. Keep changes
+  focused and preserve the accessible field labels and validation feedback.
 
-## Repository layout
+## Development Notes
 
-- `src/main.tsx`: application entry point and React Router setup.
-- `src/pages/form_page.tsx`: main download form and field composition.
-- `src/pages/alert_page.tsx`: successful submission alert.
-- `src/hooks/downloader_hook.ts`: submission state and `POST /download` behavior.
-- `src/schemas/formSchema.ts`: Zod validation and form data types.
-- `src/api/axiosInstance.ts`: shared Axios client with `VITE_API_URL` as its base URL.
-- `src/components/ui/`: reusable UI primitives and shadcn-style components.
-- `src/types/`, `src/lib/`: shared types and utilities.
-- `src/index.css`: Tailwind imports and theme variables.
-- `vite.config.ts`: Vite plugins, port `3000`, strict port, host, and `@` alias.
-- `nginx.conf`: SPA routing and `/download` reverse proxy.
-- `dockerfile`: Node build stage and nginx production stage.
-- `docker-compose.yaml`: local production-style container configuration.
-- `Jenkinsfile`: builds and pushes `downloader_ui` images.
+- Prefer the smallest clear change that fully addresses the request; avoid
+  unnecessary abstractions, dependencies, and unrelated cleanup.
+- Keep explanations and final responses concise. State what changed and only the
+  relevant validation results.
+- Inspect the relevant implementation before editing, and run the narrowest
+  applicable validation command.
 
-## Runtime flow
+## Main flow and files
 
-1. `main.tsx` renders `Form` for `/`.
-2. `Form` creates a React Hook Form instance and applies `formSchema`.
-3. Valid submission calls `useDownloaderForm.handleOnSubmit`.
-4. The hook posts the form data to `server.post("/download", data)`.
-5. A successful response resets the form and shows `DownloadAlert` for five seconds.
-6. 4xx/5xx responses and network/setup errors are written to the browser console.
+- `src/main.tsx` mounts the app and defines the browser router. The only route is
+  `/`, which renders the download form.
+- `src/pages/form_page.tsx` renders the form, default values, reset/submit buttons,
+  loading overlay, and success alert.
+- `src/schemas/formSchema.ts` validates the URL, positive integer page count, and
+  parent directory. Its `Schema` type is the request form type.
+- `src/hooks/downloader_hook.ts` handles submission, loading state, and the timed
+  success message. On success it resets the form; request failures are currently
+  written to the console.
+- `src/api/axiosInstance.ts` creates the shared Axios client.
+- `src/pages/alert_page.tsx` contains the submission-success alert.
+- `src/components/ui/` contains reusable UI primitives (button, field, input,
+  alert, spinner, label, separator, and textarea).
+- `src/types/spinner_props.ts` contains the spinner prop type.
 
-The expected JSON shape is:
+The form submits `url`, `number_of_pages`, and `parent_directory` as JSON with
+`POST /download`.
 
-```json
-{
-  "url": "https://example.com/collection",
-  "number_of_pages": 1,
-  "parent_directory": "my-collection"
-}
-```
+## Development and validation
 
-Validation:
+- `npm run dev` starts Vite on port 3000 (`strictPort` is enabled).
+- `npm run build` runs the TypeScript project build and creates the production
+  bundle in `dist/`.
+- `npm run lint` runs ESLint.
+- `npm run preview` serves the production bundle locally.
+- `package-lock.json` is present; use `npm ci` for a clean dependency install.
+- No automated test files were present during the initial inventory.
 
-- `url` must be a valid URL.
-- `number_of_pages` is converted to a number and must be a positive integer.
-- `parent_directory` is a string.
+## Container and deployment
 
-## Commands
+- `dockerfile` builds the Vite app, then copies `dist/` into an Nginx image.
+- `nginx.conf` serves the SPA on port 8086 and proxies `/download` to
+  `http://downloader:5000`.
+- `docker-compose.yaml` defines only the UI service; the `downloader` backend must
+  be reachable separately (for example, on a shared Docker network).
+- `src/env/env.sh` is intended to substitute prefixed environment variables into
+  built assets at container startup.
 
-```bash
-npm ci
-npm run dev
-npm run build
-npm run lint
-npm run preview
-```
+Configuration worth checking before changing deployment behavior:
 
-- Use Node.js 20 or newer.
-- The dev server is fixed at `http://localhost:3000`; it does not fall back to another port.
-- `npm run build` runs `tsc -b` before Vite build.
-- There is currently no test runner or test script.
+- The Axios client reads `import.meta.env.VITE_API_URL`, while Compose supplies
+  `PREFIX_API_URL`; the Docker build does not visibly pass a `VITE_API_URL` build
+  argument. Trace the intended build-time/runtime substitution path before
+  changing either side.
+- `src/env/.env` is tracked. Do not copy its contents into documentation, logs, or
+  responses; treat any values there as potentially sensitive.
+- The form hook currently starts in a loading state and clears it after a 3-second
+  timeout on mount, independently of network activity. Preserve or deliberately
+  change this behavior with care.
 
-## API and environment configuration
+## Documentation note
 
-`src/api/axiosInstance.ts` uses `import.meta.env.VITE_API_URL`. Configure it with `.env.local` for local development:
-
-```dotenv
-VITE_API_URL=http://localhost:5000
-```
-
-For a same-origin deployment, use `VITE_API_URL=/` so requests go through nginx.
-
-The nginx `/download` location expects a backend container named `downloader`, reachable on port `5000`. The Docker Compose file currently starts only the UI; add or run the backend on the same Docker network.
-
-## Docker and Jenkins
-
-The Docker build:
-
-1. Runs `npm ci` and `npm run build` in a Node Alpine image.
-2. Copies `dist/` into nginx.
-3. Serves on port `8086`.
-4. Runs nginx as the non-root `webuser` user.
-
-Docker Compose publishes port `8086` and sets runtime variables. Jenkins builds `registry.spearmanwm.dev/downloader_ui:<BUILD_ID>`, then pushes both that tag and `prod`.
-
-The runtime environment script in `src/env/env.sh` replaces assets containing variables prefixed by `APP_PREFIX`. Preserve it when changing Docker runtime configuration, and verify the prefix and placeholder names match the variables available to the Vite build.
-
-## Code conventions
-
-- Keep feature logic aligned with existing folders: route/page code in `src/pages`, reusable business hooks in `src/hooks`, validation in `src/schemas`, and API access in `src/api`.
-- Import shared source modules with the `@/` alias.
-- Prefer existing UI components from `src/components/ui/`.
-- Keep React components and hooks strongly typed.
-- Keep Zod schemas as the source of form validation and inferred TypeScript types.
-- Use existing Tailwind and CSS-variable conventions; do not introduce a separate styling system.
-- Preserve strict TypeScript, ESLint, and React Hooks behavior.
-- Do not log or commit credentials or backend secrets.
-- Keep Docker/nginx API routing changes synchronized with the Axios base URL.
-- SPA routes must remain covered by nginx's `try_files` fallback.
-
-## Change verification
-
-Before considering a frontend change complete:
-
-1. Run `npm run lint`.
-2. Run `npm run build`.
-3. When changing form/API behavior, verify the request payload and response handling.
-4. When changing deployment behavior, build and start the Docker Compose service and confirm `http://localhost:8086`.
-
-There are no automated tests in the repository yet. Report the absence rather than claiming tests passed.
+The current `README.md` is the generic Vite starter text, not project-specific
+setup documentation. Update it if a task changes user-facing setup or operations
+and that documentation is in scope.

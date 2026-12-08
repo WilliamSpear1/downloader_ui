@@ -13,6 +13,10 @@ const useDownloaderForm = (form: UseFormReturn<Schema>) => {
   const [showSuccess, setShowSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
+  /**
+   * Posts validated form data and updates the form and request states.
+   * @param data Validated download form values.
+   */
   const handleOnSubmit = async (data: Schema) => {
     setIsLoading(true);
 

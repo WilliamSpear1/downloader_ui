@@ -1,146 +1,98 @@
 # Downloader UI
 
-A browser-based interface for submitting video download jobs to a downloader backend. It collects a source URL, the number of pages to process, and an optional parent directory, then sends the job to `POST /download`.
+A React single-page application for submitting video download jobs to a separate
+backend service. The UI collects a source URL, page count, and parent directory;
+the backend implementation is not part of this repository.
 
 ## Tech stack
 
-- React 19 and TypeScript
-- Vite 7
-- React Router 7
-- React Hook Form and Zod
-- Axios
-- Tailwind CSS 4
-- Radix UI and shadcn-style components
-- Lucide React
-- nginx for production serving
-- Docker and Docker Compose
-- Jenkins for container image build and publishing
+- React 19 and TypeScript 5 (strict mode)
+- Vite 7 with the React plugin
+- React Router for client-side routing
+- React Hook Form and Zod for form state and validation
+- Tailwind CSS 4 and shadcn-style UI primitives, with Radix UI
+- Axios for HTTP requests and Lucide icons
+- Nginx and Docker for static production hosting
 
-## How it works
+## Getting started
 
-The application opens a single download form at `/`.
+Requirements: Node.js and npm.
 
-Each submission sends this JSON payload:
+```bash
+npm ci
+VITE_API_URL=http://localhost:5000 npm run dev
+```
+
+Vite starts on port `3000`. Set `VITE_API_URL` to the backend's origin when
+developing against a backend on another host or port. The backend must allow
+requests from the UI's origin if they are cross-origin. `VITE_API_URL` is bundled
+into browser code; do not put secrets in it.
+
+If `VITE_API_URL` is omitted, Axios sends requests to the same origin. In
+production, Nginx is configured to proxy the `/download` path to the backend.
+Vite's development server has no `/download` proxy configured, so local
+development generally needs the backend origin in `VITE_API_URL`.
+
+## Form and API
+
+The only page is `/`. It submits a JSON request to `POST {VITE_API_URL}/download`
+(or same-origin `/download` when no base URL is configured):
 
 ```json
 {
   "url": "https://example.com/collection",
   "number_of_pages": 1,
-  "parent_directory": "my-collection"
+  "parent_directory": "/downloads"
 }
 ```
 
-The fields are validated before submission:
+Validation rules:
 
-- **Download URL**: a valid URL
-- **Number of Pages**: a positive integer, starting at 1
-- **Parent Directory**: an optional string
+- `url` must be a valid URL.
+- `number_of_pages` is converted to a number and must be a positive integer.
+- `parent_directory` is a string; the UI schema does not restrict its format.
 
-On success, the form resets and displays a success alert for five seconds. During startup and submission, the UI displays a loading spinner.
+The frontend does not define or depend on a response-body schema. Any successful
+HTTP response resets the form and displays a submission confirmation. Request
+failures are currently logged to the browser console.
 
-## API contract
+## Project layout
 
-The frontend calls:
+- `src/main.tsx` — React entry point and router.
+- `src/pages/form_page.tsx` — download form and page layout.
+- `src/pages/alert_page.tsx` — success alert.
+- `src/hooks/downloader_hook.ts` — request and submission state.
+- `src/schemas/formSchema.ts` — form validation and request type.
+- `src/api/axiosInstance.ts` — Axios client and API base URL.
+- `src/components/ui/` — reusable UI primitives.
+- `src/index.css` — Tailwind imports and theme variables.
 
-```text
-POST /download
-```
+The `@/` import alias points to `src/`.
 
-The backend should accept the JSON fields shown above and return a successful HTTP status when the download job has been accepted. Axios-based 4xx/5xx and network errors are logged in the browser console.
-
-The backend is not included in this repository. In local development, run it separately and configure `VITE_API_URL`. In a Docker deployment, nginx can proxy `/download` to a backend container named `downloader` on port `5000`.
-
-## Local development
-
-Requirements:
-
-- Node.js 20 or newer
-- npm
-- A running backend that exposes `POST /download`
-
-Install dependencies:
+## Scripts
 
 ```bash
-npm ci
-```
-
-Create a `.env.local` file in the project root:
-
-```dotenv
-VITE_API_URL=http://localhost:5000
-```
-
-Start the Vite development server:
-
-```bash
-npm run dev
-```
-
-The app is available at `http://localhost:3000`. Vite is configured to use port 3000 and fails rather than silently choosing another port.
-
-Useful commands:
-
-```bash
-npm run dev      # Start the development server
-npm run build    # Type-check and create dist/
+npm run dev      # Start the Vite development server (port 3000)
+npm run build    # Type-check and create the production bundle in dist/
 npm run lint     # Run ESLint
-npm run preview  # Preview the production build locally
+npm run preview  # Serve the production bundle locally
 ```
 
-## Docker deployment
+There are currently no automated test files in the repository.
 
-Build and run the UI:
+## Docker and deployment
 
-```bash
-docker compose up --build
-```
+The `dockerfile` builds the static app and serves it with Nginx on port `8086`.
+`nginx.conf` serves the SPA and proxies `/download` to
+`http://downloader:5000`. The backend must be reachable under the hostname
+`downloader` on the container's Docker network.
 
-The production container serves the built application with nginx on `http://localhost:8086`.
+`docker-compose.yaml` defines only the UI service, so it does not start the
+backend. It supplies `PREFIX_API_URL` at container runtime, while the Axios client
+reads `VITE_API_URL` during the Vite build. The startup script
+(`src/env/env.sh`) performs prefixed substitution in built assets; verify that
+the chosen build/runtime configuration provides the value the bundle needs when
+changing deployment settings.
 
-The container image is a multi-stage build:
-
-1. Builds the Vite application with Node.js.
-2. Copies `dist/` into an nginx Alpine image.
-3. Runs nginx as an unprivileged `webuser`.
-4. Exposes port `8086`.
-
-### Backend integration
-
-The nginx configuration proxies:
-
-```text
-/download -> http://downloader:5000
-```
-
-The backend container must therefore:
-
-- be named `downloader`
-- listen on port `5000`
-- share a Docker network with `downloader_ui`
-
-The provided Compose file starts only `downloader_ui`; attach the backend to the same Compose network or add it to `docker-compose.yaml`.
-
-The Compose file maps:
-
-```yaml
-ports:
-  - "8086:8086"
-```
-
-## Environment variables
-
-| Variable | Purpose | Example |
-| --- | --- | --- |
-| `VITE_API_URL` | Axios base URL used during local development/build | `http://localhost:5000` or `/` |
-| `APP_PREFIX` | Prefix used by the Docker entrypoint replacement script | `PREFIX_` |
-| `ASSET_DIR` | Assets directory scanned by the Docker entrypoint script | `/app/www` |
-| `PREFIX_API_URL` | Runtime API placeholder value used by the Docker asset replacement script | `http://downloader:5000` |
-
-For a same-origin deployment, set `VITE_API_URL=/` when building. The nginx `/download` location then proxies the request to the backend. For a separate API host, set `VITE_API_URL` to that host.
-
-## Documentation
-
-- [Architecture](docs/architecture.md): application structure and runtime request flow
-- [Development guide](docs/development.md): local setup, debugging, and deployment verification
-- [Contributing](CONTRIBUTING.md): coding and pull request conventions
-- [Agent context](AGENTS.md): concise repository context for AI coding agents
+The Jenkins pipeline builds the Docker image and pushes versioned and `prod`
+tags to the configured registry.

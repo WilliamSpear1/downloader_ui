@@ -18,4 +18,5 @@ export const formSchema = z.object({
   parent_directory: z.string(),
 });
 
+/** Parsed download form values; the page count is represented as a number. */
 export type Schema = z.infer<typeof formSchema>;
